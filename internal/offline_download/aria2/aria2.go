@@ -81,6 +81,9 @@ func (a *Aria2) AddURL(args *tool.AddUrlArgs) (string, error) {
 		"min-split-size":            "4M",
 		"user-agent":                base.UserAgent,
 	}
+	if args.FileName != "" {
+		options["out"] = args.FileName
+	}
 	gid, err := a.client.AddURI([]string{args.Url}, options)
 	if err != nil {
 		return "", err

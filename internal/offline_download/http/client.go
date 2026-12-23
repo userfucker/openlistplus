@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -83,13 +84,33 @@ func (s SimpleHttp) Run(task *tool.DownloadTask) error {
 	if resp.StatusCode >= 400 && !emptyFile {
 		return fmt.Errorf("http status code %d", resp.StatusCode)
 	}
-	filename, err := parseFilenameFromContentDisposition(resp.Header.Get("Content-Disposition"))
-	if err != nil {
-		filename, err = sanitizeFilename(resp.Request.URL.Path)
+	filename := ""
+	if task.FileName != "" {
+		filename, err = sanitizeFilename(task.FileName)
+		if err != nil {
+			filename = ""
+		}
 	}
-	if err != nil {
-		filename = strings.ReplaceAll(req.URL.Host, ":", "_")
-		filename = fmt.Sprintf("%s-%d-%x", filename, time.Now().UnixMilli(), rand.Uint32())
+	if filename == "" {
+		filename, err = parseFilenameFromContentDisposition(resp.Header.Get("Content-Disposition"))
+		if err != nil {
+			filename, err = sanitizeFilename(resp.Request.URL.Path)
+		}
+		if err != nil {
+			filename = strings.ReplaceAll(req.URL.Host, ":", "_")
+			filename = fmt.Sprintf("%s-%d-%x", filename, time.Now().UnixMilli(), rand.Uint32())
+		}
+		// Links like PikPak /download?fid=... yield a bare "download" with
+		// no extension; recover one from Content-Type so the file opens.
+		if filepath.Ext(filename) == "" {
+			if ct := resp.Header.Get("Content-Type"); ct != "" {
+				if mt, _, err := mime.ParseMediaType(ct); err == nil && mt != "application/octet-stream" {
+					if exts, err := mime.ExtensionsByType(mt); err == nil && len(exts) > 0 {
+						filename += exts[0]
+					}
+				}
+			}
+		}
 	}
 	fileSize := resp.ContentLength
 	if streamPut {

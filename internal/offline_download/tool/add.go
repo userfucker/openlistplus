@@ -44,6 +44,9 @@ type AddURLArgs struct {
 	DstDirPath   string
 	Tool         string
 	DeletePolicy DeletePolicy
+	// FileName optionally overrides the name derived from the URL/response,
+	// for links like PikPak's /download?fid=... that carry no real name.
+	FileName string
 }
 
 func AddURL(ctx context.Context, args *AddURLArgs) (task.TaskExtensionInfo, error) {
@@ -73,7 +76,7 @@ func AddURL(ctx context.Context, args *AddURLArgs) (task.TaskExtensionInfo, erro
 		if isSimpleHttpSchemeUnsupported(args.URL) {
 			return nil, fmt.Errorf("SimpleHttp tool does not support this URL scheme, please use aria2 or other tools for magnet/ed2k links")
 		}
-		err = tryPutUrl(ctx, args.DstDirPath, args.URL)
+		err = tryPutUrl(ctx, args.DstDirPath, args.URL, args.FileName)
 		if err == nil || !errors.Is(err, errs.NotImplement) {
 			return nil, err
 		}
@@ -186,6 +189,7 @@ func AddURL(ctx context.Context, args *AddURLArgs) (task.TaskExtensionInfo, erro
 			ApiUrl:  conf.GetApiUrl(ctx),
 		},
 		Url:          args.URL,
+		FileName:     args.FileName,
 		DstDirPath:   args.DstDirPath,
 		TempDir:      tempDir,
 		DeletePolicy: deletePolicy,
@@ -196,13 +200,15 @@ func AddURL(ctx context.Context, args *AddURLArgs) (task.TaskExtensionInfo, erro
 	return t, nil
 }
 
-func tryPutUrl(ctx context.Context, path, urlStr string) error {
-	var dstName string
-	u, err := url.Parse(urlStr)
-	if err == nil {
-		dstName = stdpath.Base(u.Path)
-	} else {
-		dstName = "UnnamedURL"
+func tryPutUrl(ctx context.Context, path, urlStr, fileName string) error {
+	dstName := stdpath.Base(strings.TrimSpace(fileName))
+	if dstName == "." || dstName == "/" || dstName == "" {
+		u, err := url.Parse(urlStr)
+		if err == nil {
+			dstName = stdpath.Base(u.Path)
+		} else {
+			dstName = "UnnamedURL"
+		}
 	}
 	return fs.PutURL(ctx, path, dstName, urlStr)
 }

@@ -8,6 +8,8 @@ RUN apk add --no-cache bash curl jq gcc git go musl-dev
 COPY go.mod go.sum ./
 RUN go mod download
 COPY ./ ./
+ARG OPENLIST_VERSION=v4.2.10-plus
+ENV OPENLIST_VERSION=${OPENLIST_VERSION}
 RUN bash build.sh release docker
 
 FROM openlistteam/openlist-base-image:${BASE_IMAGE_TAG}

@@ -15,6 +15,10 @@ Personal fork of [OpenList](https://github.com/OpenListTeam/OpenList) (based on 
 - File list columns: name takes the remaining width, size is fixed at 110px
   and modified time at 190px on wide screens.
 - `build.sh` GitHub API timeout raised from 2s to 20s.
+- Offline download API accepts optional `filenames` parallel to `urls`
+  (SimpleHttp streaming/normal and aria2), for links like PikPak
+  `/download?fid=...` that carry no real name; without it, a missing
+  extension is recovered from Content-Type.
 - Default style: home container is the HOPE container, logo and favicon
   default to `https://npm.elemecdn.com/nacdn@1.0.60/disk/disk.png`
   (existing installs still on the upstream defaults are migrated).

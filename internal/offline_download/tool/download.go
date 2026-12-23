@@ -21,6 +21,7 @@ import (
 type DownloadTask struct {
 	task.TaskExtension
 	Url               string       `json:"url"`
+	FileName          string       `json:"file_name"`
 	DstDirPath        string       `json:"dst_dir_path"`
 	TempDir           string       `json:"temp_dir"`
 	DeletePolicy      DeletePolicy `json:"delete_policy"`
@@ -54,11 +55,12 @@ func (t *DownloadTask) Run() error {
 		t.Signal = nil
 	}()
 	gid, err := t.tool.AddURL(&AddUrlArgs{
-		Ctx:     t.Ctx(),
-		Url:     t.Url,
-		UID:     t.ID,
-		TempDir: t.TempDir,
-		Signal:  t.Signal,
+		Ctx:      t.Ctx(),
+		Url:      t.Url,
+		UID:      t.ID,
+		TempDir:  t.TempDir,
+		FileName: t.FileName,
+		Signal:   t.Signal,
 	})
 	if err != nil {
 		return err

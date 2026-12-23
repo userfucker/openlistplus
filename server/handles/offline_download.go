@@ -322,7 +322,10 @@ func OfflineDownloadTools(c *gin.Context) {
 }
 
 type AddOfflineDownloadReq struct {
-	Urls         []string `json:"urls"`
+	Urls []string `json:"urls"`
+	// Filenames optionally names each URL (same index); for links whose
+	// URL/response carries no real filename, e.g. PikPak /download?fid=...
+	Filenames    []string `json:"filenames"`
 	Path         string   `json:"path"`
 	Tool         string   `json:"tool"`
 	DeletePolicy string   `json:"delete_policy"`
@@ -355,18 +358,23 @@ func AddOfflineDownload(c *gin.Context) {
 		return
 	}
 	var tasks []task.TaskExtensionInfo
-	for _, url := range req.Urls {
+	for i, url := range req.Urls {
 		// Filter out empty lines and whitespace-only strings
 		trimmedUrl := strings.TrimSpace(url)
 		if trimmedUrl == "" {
 			continue
 		}
 
+		fileName := ""
+		if i < len(req.Filenames) {
+			fileName = req.Filenames[i]
+		}
 		t, err := tool.AddURL(c, &tool.AddURLArgs{
 			URL:          trimmedUrl,
 			DstDirPath:   reqPath,
 			Tool:         req.Tool,
 			DeletePolicy: tool.DeletePolicy(req.DeletePolicy),
+			FileName:     fileName,
 		})
 		if err != nil {
 			common.ErrorResp(c, err, 500)
