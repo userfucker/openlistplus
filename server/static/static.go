@@ -288,10 +288,19 @@ const permanentDeleteScript = `<script>
     box.checked = true;
     wrap.appendChild(box);
     wrap.appendChild(document.createTextNode(LABEL));
-    var body = confirmBtn.closest("section") || dialog;
-    var footer = confirmBtn.parentElement;
-    if(footer && footer.parentElement) footer.parentElement.insertBefore(wrap, footer);
-    else body.appendChild(wrap);
+    var seed = null;
+    dialog.querySelectorAll("label").forEach(function(el){
+      var lt = el.textContent || "";
+      if(lt.indexOf("跟踪传输种子附属文件") >= 0 || lt.indexOf("Follow transfer seed") >= 0) seed = el;
+    });
+    if(seed && seed.parentElement){
+      seed.parentElement.insertBefore(wrap, seed.nextSibling);
+    } else {
+      var footer = confirmBtn.parentElement;
+      wrap.style.marginLeft = "24px";
+      if(footer && footer.parentElement) footer.parentElement.insertBefore(wrap, footer);
+      else dialog.appendChild(wrap);
+    }
     confirmBtn.addEventListener("click", function(ev){
       if(!box.checked) return;
       ev.preventDefault();
