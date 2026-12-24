@@ -619,6 +619,38 @@ func Remove(ctx context.Context, storage driver.Driver, path string) error {
 	return errors.WithStack(err)
 }
 
+// PermanentRemove deletes without going through the recycle bin
+// (openlistplus). Drivers without support return an explicit error
+// instead of silently falling back to a recycle-bin delete.
+func PermanentRemove(ctx context.Context, storage driver.Driver, path string) error {
+	if storage.Config().CheckStatus && storage.GetStorage().Status != WORK {
+		return errors.WithMessagef(errs.StorageNotInit, "storage status: %s", storage.GetStorage().Status)
+	}
+	path = utils.FixAndCleanPath(path)
+	if utils.PathEqual(path, "/") {
+		return errors.New("delete root folder is not allowed")
+	}
+	rawObj, err := Get(ctx, storage, path, true)
+	if err != nil {
+		if errs.IsObjectNotFound(err) {
+			return nil
+		}
+		return errors.WithMessage(err, "failed to get object")
+	}
+	if model.ObjHasMask(rawObj, model.NoRemove) {
+		return errors.WithStack(errs.PermissionDenied)
+	}
+	s, ok := storage.(driver.PermanentRemove)
+	if !ok {
+		return errors.New("this storage does not support permanent delete")
+	}
+	err = s.PermanentRemove(ctx, model.UnwrapObjName(rawObj))
+	if err == nil {
+		Cache.removeDirectoryObject(storage, stdpath.Dir(path), rawObj)
+	}
+	return errors.WithStack(err)
+}
+
 func Put(ctx context.Context, storage driver.Driver, dstDirPath string, file model.FileStreamer, up driver.UpdateProgress) error {
 	defer func() {
 		if err := file.Close(); err != nil {

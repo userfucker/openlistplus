@@ -216,6 +216,15 @@ func (d *Onedrive) Remove(ctx context.Context, obj model.Obj) error {
 	return err
 }
 
+// PermanentRemove uses Graph permanentDelete, bypassing the recycle bin
+// (openlistplus). No fallback: if the account type rejects it, the error
+// surfaces instead of silently trashing the file.
+func (d *Onedrive) PermanentRemove(ctx context.Context, obj model.Obj) error {
+	url := d.GetMetaUrl(false, obj.GetPath()) + "/permanentDelete"
+	_, err := d.Request(url, http.MethodPost, nil, nil)
+	return err
+}
+
 func (d *Onedrive) Put(ctx context.Context, dstDir model.Obj, stream model.FileStreamer, up driver.UpdateProgress) error {
 	var err error
 	if stream.GetSize() <= 4*1024*1024 {

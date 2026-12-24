@@ -15,6 +15,10 @@ Personal fork of [OpenList](https://github.com/OpenListTeam/OpenList) (based on 
 - File list columns: name takes the remaining width, size is fixed at 110px
   and modified time at 190px on wide screens.
 - `build.sh` GitHub API timeout raised from 2s to 20s.
+- Permanent delete: the delete dialog gets a default-checked
+  permanent-delete checkbox calling `/api/fs/permanent_remove`
+  (OneDrive, Wopan, Tianyi 189/189PC, iLanZou; other storages error
+  explicitly instead of silently trashing).
 - Offline download API accepts optional `filenames` parallel to `urls`
   (SimpleHttp streaming/normal and aria2), for links like PikPak
   `/download?fid=...` that carry no real name; without it, a missing

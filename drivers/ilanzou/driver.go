@@ -267,6 +267,25 @@ func (d *ILanZou) Remove(ctx context.Context, obj model.Obj) error {
 	return err
 }
 
+// PermanentRemove: status 0 moves to the recycle bin, status -1 is the
+// recycle bin's permanent delete (official web client). Two steps, like
+// PikPak batchTrash+batchDelete (openlistplus).
+func (d *ILanZou) PermanentRemove(ctx context.Context, obj model.Obj) error {
+	if err := d.Remove(ctx, obj); err != nil {
+		return err
+	}
+	var fileIDs, folderIDs []string
+	if obj.IsDir() {
+		folderIDs = []string{obj.GetID()}
+	} else {
+		fileIDs = []string{obj.GetID()}
+	}
+	_, err := d.proved("/file/delete", http.MethodPost, func(req *resty.Request) {
+		req.SetBody(base.Json{"folderIds": strings.Join(folderIDs, ","), "fileIds": strings.Join(fileIDs, ","), "status": -1})
+	})
+	return err
+}
+
 const (
 	DefaultPartSize = 1024 * 1024 * 8
 

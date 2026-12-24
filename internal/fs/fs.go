@@ -117,6 +117,14 @@ func Remove(ctx context.Context, path string) error {
 	return err
 }
 
+func PermanentRemove(ctx context.Context, path string) error {
+	err := permanentRemove(ctx, path)
+	if err != nil {
+		log.Errorf("failed permanent remove %s: %+v", path, err)
+	}
+	return err
+}
+
 func PutDirectly(ctx context.Context, dstDirPath string, file model.FileStreamer, skipHook ...bool) error {
 	err := putDirectly(ctx, dstDirPath, file, skipHook...)
 	if err != nil {

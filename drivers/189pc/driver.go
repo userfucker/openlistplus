@@ -367,6 +367,24 @@ func (y *Cloud189PC) Remove(ctx context.Context, obj model.Obj) error {
 	return y.WaitBatchTask("DELETE", resp.TaskID, time.Millisecond*200)
 }
 
+// PermanentRemove: DELETE moves to the recycle bin, then CLEAR_RECYCLE
+// purges it by id (verified in quarkxunlei) (openlistplus).
+func (y *Cloud189PC) PermanentRemove(ctx context.Context, obj model.Obj) error {
+	if err := y.Remove(ctx, obj); err != nil {
+		return err
+	}
+	isFamily := y.isFamily()
+	resp, err := y.CreateBatchTask("CLEAR_RECYCLE", IF(isFamily, y.FamilyID, ""), "", nil, BatchTaskInfo{
+		FileId:   obj.GetID(),
+		FileName: obj.GetName(),
+		IsFolder: BoolToNumber(obj.IsDir()),
+	})
+	if err != nil {
+		return err
+	}
+	return y.WaitBatchTask("CLEAR_RECYCLE", resp.TaskID, time.Millisecond*200)
+}
+
 func familyTransferTempName(srcName string) string {
 	ext := path.Ext(srcName)
 	if ext == "" {

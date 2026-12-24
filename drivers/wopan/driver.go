@@ -208,6 +208,23 @@ func (d *Wopan) Remove(ctx context.Context, obj model.Obj) error {
 	})
 }
 
+// PermanentRemove: DeleteFile moves to the recycle bin, then
+// DeleteRecycleData purges it by id (verified in quarkxunlei; the SDK
+// has no wrapper, so call the dispatcher directly) (openlistplus).
+func (d *Wopan) PermanentRemove(ctx context.Context, obj model.Obj) error {
+	if err := d.Remove(ctx, obj); err != nil {
+		return err
+	}
+	param := wopan.Json{
+		"deleteNos": []string{obj.GetID()},
+		"clientId":  wopan.DefaultClientID,
+	}
+	_, err := d.client.RequestWoHome("DeleteRecycleData", param, wopan.JsonSecret, nil, func(req *resty.Request) {
+		req.SetContext(ctx)
+	})
+	return err
+}
+
 func (d *Wopan) Put(ctx context.Context, dstDir model.Obj, stream model.FileStreamer, up driver.UpdateProgress) error {
 	_, err := d.client.Upload2C(d.getSpaceType(), wopan.Upload2CFile{
 		Name:        stream.GetName(),

@@ -125,7 +125,7 @@ func UpdateIndex() {
 	conf.ManageHtml = replaceStrings(conf.RawIndexHtml, replaceMap1)
 	utils.Log.Debug("Applying replacements for manage pages...")
 	replaceMap2 := map[string]string{
-		"<!-- customize head -->": customizeHead + listColumnStyle,
+		"<!-- customize head -->": customizeHead + listColumnStyle + permanentDeleteScript,
 		"<!-- customize body -->": customizeBody,
 	}
 	conf.IndexHtml = replaceStrings(conf.ManageHtml, replaceMap2)
@@ -256,3 +256,72 @@ const listColumnStyle = `<style>
   }
 }
 </style>`
+
+// permanentDeleteScript adds a default-checked "permanent delete" checkbox
+// to the delete confirmation dialog (openlistplus). When checked, the
+// confirm button calls /api/fs/permanent_remove instead of the normal
+// recycle-bin delete; unchecked keeps the original behaviour.
+const permanentDeleteScript = `<script>
+(function(){
+  var LABEL = "彻底删除（不经过回收站）";
+  function selectedNames(){
+    var names = [];
+    document.querySelectorAll(".list-item.selected .name, .grid-item.selected .name").forEach(function(el){
+      var n = (el.textContent || "").trim();
+      if(n) names.push(n);
+    });
+    return names;
+  }
+  function enhance(dialog){
+    if(dialog.dataset.olpPermanent) return;
+    var text = dialog.textContent || "";
+    if(text.indexOf("确定要删除所选对象吗") < 0 && text.indexOf("Are you sure to delete the selected object") < 0) return;
+    dialog.dataset.olpPermanent = "1";
+    var buttons = dialog.querySelectorAll("button");
+    if(buttons.length < 2) return;
+    var confirmBtn = buttons[buttons.length - 1];
+    var cancelBtn = buttons[buttons.length - 2];
+    var wrap = document.createElement("label");
+    wrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer;color:#e5484d;font-size:14px";
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = true;
+    wrap.appendChild(box);
+    wrap.appendChild(document.createTextNode(LABEL));
+    var body = confirmBtn.closest("section") || dialog;
+    var footer = confirmBtn.parentElement;
+    if(footer && footer.parentElement) footer.parentElement.insertBefore(wrap, footer);
+    else body.appendChild(wrap);
+    confirmBtn.addEventListener("click", function(ev){
+      if(!box.checked) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      ev.stopPropagation();
+      var names = selectedNames();
+      if(!names.length){ alert("没有读到选中的文件，请取消勾选后用普通删除"); return; }
+      var dir = decodeURIComponent(location.pathname);
+      confirmBtn.disabled = true;
+      fetch("/api/fs/permanent_remove", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "Authorization": localStorage.getItem("token") || ""},
+        body: JSON.stringify({dir: dir, names: names})
+      }).then(function(r){ return r.json(); }).then(function(res){
+        confirmBtn.disabled = false;
+        if(res && res.code === 200){
+          cancelBtn.click();
+          location.reload();
+        } else {
+          alert("彻底删除失败：" + ((res && res.message) || "未知错误") + "。可取消勾选后用普通删除。");
+        }
+      }).catch(function(e){
+        confirmBtn.disabled = false;
+        alert("彻底删除请求失败：" + e);
+      });
+    }, true);
+  }
+  var obs = new MutationObserver(function(){
+    document.querySelectorAll("[role=dialog], .hope-modal__content, section").forEach(enhance);
+  });
+  obs.observe(document.documentElement, {childList: true, subtree: true});
+})();
+</script>`

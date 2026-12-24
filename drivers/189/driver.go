@@ -190,6 +190,38 @@ func (d *Cloud189) Remove(ctx context.Context, obj model.Obj) error {
 	return err
 }
 
+// PermanentRemove: DELETE moves to the recycle bin, then CLEAR_RECYCLE
+// purges it by id (verified in quarkxunlei) (openlistplus).
+func (d *Cloud189) PermanentRemove(ctx context.Context, obj model.Obj) error {
+	if err := d.Remove(ctx, obj); err != nil {
+		return err
+	}
+	isFolder := 0
+	if obj.IsDir() {
+		isFolder = 1
+	}
+	taskInfos := []base.Json{
+		{
+			"fileId":   obj.GetID(),
+			"fileName": obj.GetName(),
+			"isFolder": isFolder,
+		},
+	}
+	taskInfosBytes, err := utils.Json.Marshal(taskInfos)
+	if err != nil {
+		return err
+	}
+	form := map[string]string{
+		"type":           "CLEAR_RECYCLE",
+		"targetFolderId": "",
+		"taskInfos":      string(taskInfosBytes),
+	}
+	_, err = d.request("https://cloud.189.cn/api/open/batch/createBatchTask.action", http.MethodPost, func(req *resty.Request) {
+		req.SetFormData(form)
+	}, nil)
+	return err
+}
+
 func (d *Cloud189) Put(ctx context.Context, dstDir model.Obj, stream model.FileStreamer, up driver.UpdateProgress) error {
 	return d.newUpload(ctx, dstDir, stream, up)
 }

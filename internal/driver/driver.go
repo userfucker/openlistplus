@@ -77,6 +77,12 @@ type Remove interface {
 	Remove(ctx context.Context, obj model.Obj) error
 }
 
+// PermanentRemove is implemented by drivers that can delete an object
+// without leaving it in the recycle bin (openlistplus).
+type PermanentRemove interface {
+	PermanentRemove(ctx context.Context, obj model.Obj) error
+}
+
 type Put interface {
 	// Put a file (provided as a FileStreamer) into the driver
 	// Besides the most basic upload functionality, the following features also need to be implemented:
