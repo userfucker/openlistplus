@@ -2,9 +2,11 @@ package template
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/OpenListTeam/OpenList/v4/internal/driver"
 	"github.com/OpenListTeam/OpenList/v4/internal/model"
@@ -208,21 +210,95 @@ func (d *Wopan) Remove(ctx context.Context, obj model.Obj) error {
 	})
 }
 
-// PermanentRemove: DeleteFile moves to the recycle bin, then
-// DeleteRecycleData purges it by id (verified in quarkxunlei; the SDK
-// has no wrapper, so call the dispatcher directly) (openlistplus).
+// PermanentRemove: DeleteFile moves to the recycle bin, then the recycle
+// entry is purged by its deleteNo (NOT the file id -- that was the bug:
+// DeleteRecycleData silently no-ops on a file id). The entry is located
+// via QueryRecycleData matching id/fid, per quarkxunlei (openlistplus).
 func (d *Wopan) PermanentRemove(ctx context.Context, obj model.Obj) error {
 	if err := d.Remove(ctx, obj); err != nil {
 		return err
 	}
+	var deleteNo string
+	for attempt := 0; attempt < 5 && deleteNo == ""; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Second)
+		}
+		no, err := d.findRecycleDeleteNo(ctx, obj)
+		if err != nil {
+			return err
+		}
+		deleteNo = no
+	}
+	if deleteNo == "" {
+		return fmt.Errorf("wopan: %s moved to recycle bin but its recycle entry was not found, purge it manually", obj.GetName())
+	}
 	param := wopan.Json{
-		"deleteNos": []string{obj.GetID()},
+		"deleteNos": []string{deleteNo},
 		"clientId":  wopan.DefaultClientID,
 	}
 	_, err := d.client.RequestWoHome("DeleteRecycleData", param, wopan.JsonSecret, nil, func(req *resty.Request) {
 		req.SetContext(ctx)
 	})
 	return err
+}
+
+func (d *Wopan) findRecycleDeleteNo(ctx context.Context, obj model.Obj) (string, error) {
+	for pageNo := 1; pageNo <= 10; pageNo++ {
+		param := wopan.Json{
+			"pageNo":   pageNo,
+			"pageSize": 100,
+			"sortRule": 6,
+			"clientId": wopan.DefaultClientID,
+		}
+		var data interface{}
+		_, err := d.client.RequestWoHome("QueryRecycleData", param, wopan.JsonSecret, &data, func(req *resty.Request) {
+			req.SetContext(ctx)
+		})
+		if err != nil {
+			return "", err
+		}
+		items := recycleItems(data)
+		if len(items) == 0 {
+			return "", nil
+		}
+		for _, item := range items {
+			m, ok := item.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			if jsonString(m["id"]) == obj.GetID() || jsonString(m["fid"]) == obj.GetID() {
+				return jsonString(m["deleteNo"]), nil
+			}
+		}
+		if len(items) < 100 {
+			return "", nil
+		}
+	}
+	return "", nil
+}
+
+func recycleItems(data interface{}) []interface{} {
+	switch v := data.(type) {
+	case []interface{}:
+		return v
+	case map[string]interface{}:
+		if list, ok := v["list"].([]interface{}); ok {
+			return list
+		}
+	}
+	return nil
+}
+
+func jsonString(v interface{}) string {
+	switch s := v.(type) {
+	case string:
+		return s
+	case json.Number:
+		return s.String()
+	case float64:
+		return strconv.FormatInt(int64(s), 10)
+	}
+	return ""
 }
 
 func (d *Wopan) Put(ctx context.Context, dstDir model.Obj, stream model.FileStreamer, up driver.UpdateProgress) error {
