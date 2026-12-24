@@ -22,7 +22,7 @@ else
   git tag -d beta || true
   # Always true if there's no tag
   version=$(git describe --abbrev=0 --tags 2>/dev/null || echo "${OPENLIST_VERSION:-v4.2.10-plus}")
-  webVersion=$(eval "curl -fsSL --max-time 20 $githubAuthArgs \"https://api.github.com/repos/$frontendRepo/releases/latest\"" | grep "tag_name" | head -n 1 | awk -F ":" '{print $2}' | sed 's/\"//g;s/,//g;s/ //g')
+  webVersion=$(eval "curl -fsSL --retry 5 --retry-delay 10 --max-time 20 $githubAuthArgs \"https://api.github.com/repos/$frontendRepo/releases/latest\"" | grep "tag_name" | head -n 1 | awk -F ":" '{print $2}' | sed 's/\"//g;s/,//g;s/ //g')
 fi
 
 echo "backend version: $version"
@@ -110,23 +110,23 @@ ResolveFrontendDistURL() {
 }
 
 FetchWebRolling() {
-  pre_release_json=$(eval "curl -fsSL --max-time 20 $githubAuthArgs -H \"Accept: application/vnd.github.v3+json\" \"https://api.github.com/repos/$frontendRepo/releases/tags/edge\"")
+  pre_release_json=$(eval "curl -fsSL --retry 5 --retry-delay 10 --max-time 20 $githubAuthArgs -H \"Accept: application/vnd.github.v3+json\" \"https://api.github.com/repos/$frontendRepo/releases/tags/edge\"")
   pre_release_assets=$(echo "$pre_release_json" | jq -r '.assets[].browser_download_url')
 
   pre_release_tar_url=$(ResolveFrontendDistURL "$pre_release_assets" "edge")
 
-  curl -fsSL "$pre_release_tar_url" -o dist.tar.gz
+  curl -fsSL --retry 5 --retry-delay 10 "$pre_release_tar_url" -o dist.tar.gz
   rm -rf public/dist && mkdir -p public/dist
   tar -zxvf dist.tar.gz -C public/dist
   rm -rf dist.tar.gz
 }
 
 FetchWebRelease() {
-  release_json=$(eval "curl -fsSL --max-time 20 $githubAuthArgs -H \"Accept: application/vnd.github.v3+json\" \"https://api.github.com/repos/$frontendRepo/releases/latest\"")
+  release_json=$(eval "curl -fsSL --retry 5 --retry-delay 10 --max-time 20 $githubAuthArgs -H \"Accept: application/vnd.github.v3+json\" \"https://api.github.com/repos/$frontendRepo/releases/latest\"")
   release_assets=$(echo "$release_json" | jq -r '.assets[].browser_download_url')
   release_tar_url=$(ResolveFrontendDistURL "$release_assets" "${webVersion:-latest}")
   
-  curl -fsSL "$release_tar_url" -o dist.tar.gz
+  curl -fsSL --retry 5 --retry-delay 10 "$release_tar_url" -o dist.tar.gz
   rm -rf public/dist && mkdir -p public/dist
   tar -zxvf dist.tar.gz -C public/dist
   rm -rf dist.tar.gz
@@ -528,7 +528,7 @@ BuildReleaseFreeBSD() {
   mkdir -p "build/freebsd"
   
   # Get latest FreeBSD 14.x release version from GitHub 
-  freebsd_version=$(eval "curl -fsSL --max-time 20 $githubAuthArgs \"https://api.github.com/repos/freebsd/freebsd-src/tags\"" | \
+  freebsd_version=$(eval "curl -fsSL --retry 5 --retry-delay 10 --max-time 20 $githubAuthArgs \"https://api.github.com/repos/freebsd/freebsd-src/tags\"" | \
     jq -r '.[].name' | \
     grep '^release/14\.' | \
     grep -v -- '-p[0-9]*$' | \
