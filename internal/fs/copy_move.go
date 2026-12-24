@@ -11,6 +11,7 @@ import (
 	"github.com/OpenListTeam/OpenList/v4/internal/errs"
 	"github.com/OpenListTeam/OpenList/v4/internal/model"
 	"github.com/OpenListTeam/OpenList/v4/internal/op"
+	"github.com/OpenListTeam/OpenList/v4/internal/setting"
 	"github.com/OpenListTeam/OpenList/v4/internal/stream"
 	"github.com/OpenListTeam/OpenList/v4/internal/task"
 	"github.com/OpenListTeam/OpenList/v4/internal/task_group"
@@ -45,7 +46,9 @@ const (
 type FileTransferTask struct {
 	TaskData
 	TaskType taskType
-	groupID  string
+	// Stream: no-disk transfer, multi-connection source read (openlistplus)
+	Stream  bool `json:"stream,omitempty"`
+	groupID string
 }
 
 func (t *FileTransferTask) GetName() string {
@@ -223,6 +226,7 @@ func transfer(ctx context.Context, taskType taskType, srcObjPath, dstDirPath, ds
 			DstStorageMp:  dstStorage.GetStorage().MountPath,
 		},
 		TaskType: taskType,
+		Stream:   ctx.Value(conf.StreamTransferKey) != nil,
 	}
 
 	t.groupID = stdpath.Join(t.DstStorageMp, t.DstActualPath)
@@ -312,6 +316,7 @@ func (t *FileTransferTask) RunWithNextTaskCallback(f func(nextTask *FileTransfer
 
 			err = f(&FileTransferTask{
 				TaskType: t.TaskType,
+				Stream:   t.Stream,
 				TaskData: TaskData{
 					TaskExtension: task.TaskExtension{
 						Creator: t.Creator,
@@ -344,9 +349,18 @@ func (t *FileTransferTask) RunWithNextTaskCallback(f func(nextTask *FileTransfer
 	if t.DstName != "" {
 		streamObj = &model.ObjWrapName{Name: t.DstName, Obj: srcObj}
 	}
+	if t.Stream {
+		// SimpleHttp multi-connection settings drive the source read;
+		// ForceStreamUpload tells dst drivers not to cache to disk.
+		if concurrency, partSize := streamTransferParams(); concurrency > 1 && srcObj.GetSize() > int64(partSize) {
+			link.Concurrency = concurrency
+			link.PartSize = partSize
+		}
+	}
 	ss, err := stream.NewSeekableStream(&stream.FileStream{
-		Obj: streamObj,
-		Ctx: t.Ctx(),
+		Obj:               streamObj,
+		Ctx:               t.Ctx(),
+		ForceStreamUpload: t.Stream,
 	}, link)
 	if err != nil {
 		_ = link.Close()
@@ -354,10 +368,34 @@ func (t *FileTransferTask) RunWithNextTaskCallback(f func(nextTask *FileTransfer
 	}
 	t.SetTotalBytes(ss.GetSize())
 	t.Status = "uploading"
-	return op.Put(context.WithValue(t.Ctx(), conf.SkipHookKey, struct{}{}), t.DstStorage, t.DstActualPath, ss, t.SetProgress)
+	putCtx := context.WithValue(t.Ctx(), conf.SkipHookKey, struct{}{})
+	if t.Stream {
+		putCtx = context.WithValue(putCtx, conf.StreamTransferKey, struct{}{})
+	}
+	return op.Put(putCtx, t.DstStorage, t.DstActualPath, ss, t.SetProgress)
 }
 
 var (
 	CopyTaskManager *tache.Manager[*FileTransferTask]
 	MoveTaskManager *tache.Manager[*FileTransferTask]
 )
+
+// streamTransferParams mirrors SimpleHttp's multi-connection settings
+// (tool.MultiDownloadParams cannot be imported here: import cycle).
+func streamTransferParams() (concurrency int, partSize int) {
+	concurrency = setting.GetInt(conf.SimpleHttpConcurrency, 8)
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	if concurrency > 32 {
+		concurrency = 32
+	}
+	partMB := setting.GetInt(conf.SimpleHttpPartSizeMB, 4)
+	if partMB < 1 {
+		partMB = 1
+	}
+	if partMB > 64 {
+		partMB = 64
+	}
+	return concurrency, partMB * utils.MB
+}

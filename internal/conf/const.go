@@ -277,4 +277,5 @@ const (
 	SkipNoOverwriteKey
 	ThumbnailBaseURLKey
 	RemovePermanentlyKey
+	StreamTransferKey
 )

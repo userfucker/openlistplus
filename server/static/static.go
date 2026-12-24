@@ -328,8 +328,52 @@ const permanentDeleteScript = `<script>
       });
     }, true);
   }
+  // Copy/move dialog: opt-in no-disk streaming transfer (default off =
+  // stock behaviour). The flag is injected into the fs/copy|move request.
+  function enhanceCopyMove(dialog){
+    if(dialog.dataset.olpStream) return;
+    var text = dialog.textContent || "";
+    if(text.indexOf("选择目标文件夹") < 0 && text.indexOf("Choose destination folder") < 0) return;
+    var seed = null;
+    dialog.querySelectorAll("label").forEach(function(el){
+      var lt = el.textContent || "";
+      if(lt.indexOf("跟踪传输种子附属文件") >= 0 || lt.indexOf("Follow transfer seed") >= 0) seed = el;
+    });
+    if(!seed || !seed.parentElement) return;
+    dialog.dataset.olpStream = "1";
+    var wrap = document.createElement("label");
+    wrap.style.cssText = "display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px";
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = false;
+    box.addEventListener("change", function(){ window.__olpStream = box.checked; });
+    wrap.appendChild(box);
+    wrap.appendChild(document.createTextNode("不落盘流式传输（多连接）"));
+    seed.parentElement.insertBefore(wrap, seed.nextSibling);
+  }
+  var origOpen = XMLHttpRequest.prototype.open;
+  var origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(method, url){
+    this.__olpUrl = url;
+    return origOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function(body){
+    if(window.__olpStream && typeof body === "string" && this.__olpUrl &&
+       (this.__olpUrl.indexOf("/api/fs/copy") >= 0 || this.__olpUrl.indexOf("/api/fs/move") >= 0)){
+      try {
+        var obj = JSON.parse(body);
+        obj.stream = true;
+        body = JSON.stringify(obj);
+      } catch(e) {}
+      window.__olpStream = false;
+    }
+    return origSend.call(this, body);
+  };
   var obs = new MutationObserver(function(){
-    document.querySelectorAll("[role=dialog], .hope-modal__content, section").forEach(enhance);
+    document.querySelectorAll("[role=dialog], .hope-modal__content, section").forEach(function(d){
+      enhance(d);
+      enhanceCopyMove(d);
+    });
   });
   obs.observe(document.documentElement, {childList: true, subtree: true});
 })();

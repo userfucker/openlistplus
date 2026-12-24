@@ -1,6 +1,7 @@
 package handles
 
 import (
+	"context"
 	"fmt"
 	stdpath "path"
 	"strings"
@@ -64,6 +65,9 @@ type MoveCopyReq struct {
 	SkipExisting bool     `json:"skip_existing"`
 	Merge        bool     `json:"merge"`
 	FollowSeed   bool     `json:"follow_seed"`
+	// Stream: no-disk transfer with multi-connection source read
+	// (openlistplus). Default false keeps stock behaviour.
+	Stream bool `json:"stream"`
 }
 
 // FsMove performs batch move (individual item permission checks skipped for performance).
@@ -149,7 +153,7 @@ func FsMove(c *gin.Context) {
 		if p == "" {
 			continue
 		}
-		t, err := fs.Move(c.Request.Context(), p, dstDir, len(req.Names) > i+1)
+		t, err := fs.Move(streamCtx(c, req.Stream), p, dstDir, len(req.Names) > i+1)
 		if t != nil {
 			addedTasks = append(addedTasks, t)
 		}
@@ -269,7 +273,7 @@ func FsCopy(c *gin.Context) {
 		if req.Merge {
 			t, err = fs.Merge(c.Request.Context(), p, dstDir, len(req.Names) > i+1)
 		} else {
-			t, err = fs.Copy(c.Request.Context(), p, dstDir, len(req.Names) > i+1)
+			t, err = fs.Copy(streamCtx(c, req.Stream), p, dstDir, len(req.Names) > i+1)
 		}
 		if t != nil {
 			addedTasks = append(addedTasks, t)
@@ -486,6 +490,14 @@ func FsPermanentRemove(c *gin.Context) {
 		}
 	}
 	common.SuccessResp(c)
+}
+
+func streamCtx(c *gin.Context, stream bool) context.Context {
+	ctx := c.Request.Context()
+	if stream {
+		ctx = context.WithValue(ctx, conf.StreamTransferKey, struct{}{})
+	}
+	return ctx
 }
 
 func seedSidecarPaths(filePath string) []string {

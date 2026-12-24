@@ -2,6 +2,7 @@ package ilanzou
 
 import (
 	"context"
+	"crypto/md5"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -14,10 +15,12 @@ import (
 	"time"
 
 	"github.com/OpenListTeam/OpenList/v4/drivers/base"
+	"github.com/OpenListTeam/OpenList/v4/internal/conf"
 	"github.com/OpenListTeam/OpenList/v4/internal/driver"
 	"github.com/OpenListTeam/OpenList/v4/internal/errs"
 	"github.com/OpenListTeam/OpenList/v4/internal/model"
 	"github.com/OpenListTeam/OpenList/v4/internal/stream"
+	"github.com/OpenListTeam/OpenList/v4/pkg/http_range"
 	"github.com/OpenListTeam/OpenList/v4/pkg/utils"
 	"github.com/foxxorcat/mopan-sdk-go"
 	"github.com/go-resty/resty/v2"
@@ -299,7 +302,15 @@ const (
 func (d *ILanZou) Put(ctx context.Context, dstDir model.Obj, s model.FileStreamer, up driver.UpdateProgress) (model.Obj, error) {
 	etag := s.GetHash().GetHash(utils.MD5)
 	var err error
-	if len(etag) != utils.MD5.Width {
+	if len(etag) != utils.MD5.Width && ctx.Value(conf.StreamTransferKey) != nil {
+		// No-disk transfer (openlistplus): getUpToken needs the MD5 up
+		// front, so hash a first streaming pass and discard it instead
+		// of caching the whole file; the upload pass re-reads by range.
+		etag, err = hashStreamMD5(s)
+		if err != nil {
+			return nil, err
+		}
+	} else if len(etag) != utils.MD5.Width {
 		_, etag, err = stream.CacheFullAndHash(s, &up, utils.MD5)
 		if err != nil {
 			return nil, err
@@ -399,3 +410,15 @@ func (d *ILanZou) GetDetails(ctx context.Context) (*model.StorageDetails, error)
 }
 
 var _ driver.Driver = (*ILanZou)(nil)
+
+func hashStreamMD5(s model.FileStreamer) (string, error) {
+	r, err := s.RangeRead(http_range.Range{Length: -1})
+	if err != nil {
+		return "", err
+	}
+	h := md5.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}

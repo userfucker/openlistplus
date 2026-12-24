@@ -15,6 +15,10 @@ Personal fork of [OpenList](https://github.com/OpenListTeam/OpenList) (based on 
 - File list columns: name takes the remaining width, size is fixed at 110px
   and modified time at 190px on wide screens.
 - `build.sh` GitHub API timeout raised from 2s to 20s.
+- Copy/move dialog gets an opt-in no-disk streaming checkbox
+  (default off = stock): multi-connection source read using the
+  SimpleHttp settings, dst drivers skip full-file disk caching
+  (iLanZou hashes in a streaming first pass instead).
 - Permanent delete: the delete dialog gets a default-checked
   permanent-delete checkbox calling `/api/fs/permanent_remove`
   (OneDrive, Wopan, Tianyi 189/189PC, iLanZou; other storages error
